@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Pinball for Windows</title>
+  <!-- Font Awesome 6 圖示庫（全站統一使用） -->
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  />
+  <!-- Three.js WebGL 3D 引擎（支援本機直接開啟） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 背景星塵與網格裝飾 -->
+  <div class="bg-stars" aria-hidden="true"></div>
+
+  <!-- 經典 Windows 視窗外殼 -->
+  <div class="app-shell">
+    <!-- 視窗標題列 -->
+    <header class="win-titlebar">
+      <div class="win-titlebar-left">
+        <span class="win-app-icon" aria-hidden="true">
+          <i class="fa-solid fa-shuttle-space"></i>
+        </span>
+        <h1 class="win-title">3D Pinball for Windows</h1>
+      </div>
+      <div class="win-titlebar-controls">
+        <button id="btnCameraTop" class="win-ctrl-btn" title="切換 3D 攝影機視角 (V)" aria-label="切換 3D 視角">
+          <i class="fa-solid fa-video"></i>
+        </button>
+        <button id="btnSoundTop" class="win-ctrl-btn" title="切換音效" aria-label="切換音效">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+        <button id="btnFullscreenTop" class="win-ctrl-btn" title="全螢幕模式" aria-label="切換全螢幕">
+          <i class="fa-solid fa-expand"></i>
+        </button>
+        <button id="btnHelpTop" class="win-ctrl-btn" title="操作說明" aria-label="操作說明">
+          <i class="fa-solid fa-circle-question"></i>
+        </button>
+        <button id="btnPauseTop" class="win-ctrl-btn" title="暫停 / 繼續 (F3 / P)" aria-label="暫停或繼續">
+          <i class="fa-solid fa-pause"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- 行動裝置頂部精簡計分條（含快速展開儀表板按鈕） -->
+    <div class="mobile-hud-bar" aria-label="即時分數資訊">
+      <div class="mobile-stat">
+        <span class="mobile-stat-label"><i class="fa-solid fa-star"></i> 分數</span>
+        <span id="mobileScore" class="led-value">0</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="mobile-stat-label"><i class="fa-solid fa-trophy"></i> 最高</span>
+        <span id="mobileHighScore" class="led-value">0</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="mobile-stat-label"><i class="fa-solid fa-circle-dot"></i> 球數</span>
+        <span id="mobileBalls" class="led-value">3</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="mobile-stat-label"><i class="fa-solid fa-bolt"></i> 倍率</span>
+        <span id="mobileMultiplier" class="led-value">1X</span>
+      </div>
+    </div>
+
+    <!-- 遊戲主體區域（左：WebGL 3D 立體機台 / 右：經典 Space Cadet 銀框儀表板） -->
+    <main class="cabinet-layout">
+      <!-- 3D 立體彈珠台畫布區 -->
+      <section class="playfield-wrapper" aria-label="3D 立體彈珠台遊戲區">
+        <div class="playfield-bezel">
+          <div id="pinballStage" class="pinball-stage"></div>
+          <canvas id="hudOverlayCanvas" class="hud-overlay-canvas"></canvas>
+
+          <!-- 即時輕量提示 Toast（視角切換、額外彈珠、軍階晉升） -->
+          <div id="uiToast" class="ui-toast" role="status" aria-live="polite">
+            <i class="fa-solid fa-circle-info"></i>
+            <span id="uiToastText"></span>
+          </div>
+
+          <!-- 待發射動態引導提示膠囊 -->
+          <div id="launchHintPill" class="launch-hint-pill hidden">
+            <i class="fa-solid fa-rocket"></i>
+            <span>按住空白鍵或發射鈕蓄力發射</span>
+          </div>
+
+          <!-- 開始 / 結束 / 暫停 覆蓋層 -->
+          <div id="gameOverlay" class="game-overlay">
+            <div class="overlay-card">
+              <div class="overlay-badge">
+                <i class="fa-solid fa-rocket"></i>
+              </div>
+              <h2 id="overlayTitle" class="overlay-title">SPACE CADET</h2>
+              <p id="overlaySubtitle" class="overlay-subtitle">Windows 經典 3D 立體華麗彈珠台</p>
+              <div id="overlayScoreBox" class="overlay-score-box hidden">
+                <div class="overlay-score-row">
+                  <span><i class="fa-solid fa-star"></i> 本局得分</span>
+                  <strong id="finalScoreText">0</strong>
+                </div>
+                <div class="overlay-score-row">
+                  <span><i class="fa-solid fa-medal"></i> 達成軍階</span>
+                  <strong id="finalRankText">軍校生 Cadet</strong>
+                </div>
+              </div>
+              <button id="btnStartGame" class="btn-primary-neon">
+                <i class="fa-solid fa-play"></i> 啟動太空機台
+              </button>
+              <div class="overlay-hints">
+                <span><i class="fa-solid fa-keyboard"></i> Z / ← 左擋板</span>
+                <span><i class="fa-solid fa-keyboard"></i> M / → 右擋板</span>
+                <span><i class="fa-solid fa-arrow-down-long"></i> 空白鍵 蓄力發射</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 行動版觸控專屬控制列（置於機台正下方，單手/雙手大拇指黃金操作區） -->
+      <section class="touch-controls" aria-label="觸控操作按鈕">
+        <button id="touchLeft" class="touch-btn touch-flipper" type="button">
+          <i class="fa-solid fa-angle-left"></i>
+          <span>左擋板</span>
+        </button>
+        <button id="touchNudge" class="touch-btn touch-mid" type="button" title="輕推機台">
+          <i class="fa-solid fa-hand-fist"></i>
+          <span>輕推</span>
+        </button>
+        <button id="touchPlunger" class="touch-btn touch-launch" type="button" title="長按蓄力發射">
+          <span id="touchPlungerFill" class="plunger-fill"></span>
+          <i class="fa-solid fa-rocket"></i>
+          <span>發射</span>
+        </button>
+        <button id="touchRight" class="touch-btn touch-flipper" type="button">
+          <span>右擋板</span>
+          <i class="fa-solid fa-angle-right"></i>
+        </button>
+      </section>
+
+      <!-- 行動版折疊儀表板開關 -->
+      <button id="btnToggleDashboard" class="mobile-drawer-toggle" type="button" aria-expanded="false">
+        <span><i class="fa-solid fa-sliders"></i> 展開太空儀表板與軍階資訊</span>
+        <i class="fa-solid fa-chevron-down drawer-chevron"></i>
+      </button>
+
+      <!-- 右側經典 Space Cadet 銀框太空儀表板 -->
+      <aside id="dashboardPanel" class="dashboard-panel" aria-label="Space Cadet 太空儀表板">
+        <!-- 經典 Space Cadet 頂部招牌箱 -->
+        <div class="classic-frame marquee-box">
+          <div class="marquee-sub">3D Pinball</div>
+          <div class="marquee-title">
+            <i class="fa-solid fa-shuttle-space"></i>
+            <span>Space Cadet</span>
+          </div>
+          <div class="marquee-ball-row">
+            <span class="marquee-ball-label"><i class="fa-solid fa-circle-dot"></i> BALL</span>
+            <span id="classicBallNum" class="classic-num-box">1</span>
+          </div>
+        </div>
+
+        <!-- 經典玩家與分數條 -->
+        <div class="classic-frame score-frame">
+          <div class="classic-score-bar">
+            <span class="classic-player-tag"><i class="fa-solid fa-user-astronaut"></i> 1P</span>
+            <div id="scoreDisplay" class="led-display led-large">000,000</div>
+          </div>
+          <div class="classic-dmd-box" role="status" aria-live="polite">
+            <span id="dmdMessage">Space Cadet 3D 就緒！按空白鍵發射</span>
+          </div>
+        </div>
+
+        <!-- 最高分與倍率 -->
+        <div class="panel-grid-2">
+          <div class="classic-frame panel-section">
+            <div class="panel-label">
+              <i class="fa-solid fa-trophy"></i> 最高紀錄
+            </div>
+            <div id="highScoreDisplay" class="led-display">000,000</div>
+          </div>
+          <div class="classic-frame panel-section">
+            <div class="panel-label">
+              <i class="fa-solid fa-bolt"></i> 分數倍率
+            </div>
+            <div id="multiplierDisplay" class="led-display led-cyan">1X</div>
+          </div>
+        </div>
+
+        <!-- 剩餘彈珠與軍階 -->
+        <div class="classic-frame panel-section">
+          <div class="panel-row-between">
+            <span class="panel-label"><i class="fa-solid fa-circle-dot"></i> 剩餘彈珠</span>
+            <div id="ballIndicators" class="ball-indicators" aria-label="剩餘彈珠數量"></div>
+          </div>
+          <div class="rank-box">
+            <div class="rank-icon" id="rankIcon">
+              <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div class="rank-info">
+              <span class="rank-caption">目前軍階 RANK</span>
+              <strong id="rankName" class="rank-name">軍校生 Cadet</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- 任務與反應爐燃料 -->
+        <div class="classic-frame panel-section">
+          <div class="panel-row-between">
+            <span class="panel-label"><i class="fa-solid fa-gas-pump"></i> 反應爐燃料</span>
+            <span id="fuelPercent" class="fuel-text">100%</span>
+          </div>
+          <div class="fuel-bar-track">
+            <div id="fuelBarFill" class="fuel-bar-fill" style="width: 100%"></div>
+          </div>
+          <div class="mission-lights" id="missionLights">
+            <span class="m-light" title="通道 A"><i class="fa-solid fa-a"></i></span>
+            <span class="m-light" title="通道 B"><i class="fa-solid fa-b"></i></span>
+            <span class="m-light" title="通道 C"><i class="fa-solid fa-c"></i></span>
+            <span class="m-light" title="蟲洞傳送"><i class="fa-solid fa-hurricane"></i></span>
+          </div>
+        </div>
+
+        <!-- 快捷控制按鈕 -->
+        <div class="panel-actions">
+          <button id="btnNewGame" class="action-btn">
+            <i class="fa-solid fa-rotate-right"></i> 新遊戲
+          </button>
+          <button id="btnPause" class="action-btn">
+            <i class="fa-solid fa-pause"></i> 暫停
+          </button>
+          <button id="btnNudge" class="action-btn">
+            <i class="fa-solid fa-hand-fist"></i> 輕推機台
+          </button>
+          <button id="btnSound" class="action-btn">
+            <i class="fa-solid fa-volume-high"></i> 音效開
+          </button>
+        </div>
+
+        <!-- 鍵盤操作速查（按下按鍵即時亮起反饋） -->
+        <div class="classic-frame controls-guide">
+          <div class="panel-label">
+            <i class="fa-solid fa-gamepad"></i> 鍵盤操作指南
+          </div>
+          <ul class="key-list">
+            <li data-key-hint="left"><span><kbd>Z</kbd> / <kbd>←</kbd></span> <span>左擋板</span></li>
+            <li data-key-hint="right"><span><kbd>M</kbd> / <kbd>→</kbd></span> <span>右擋板</span></li>
+            <li data-key-hint="launch"><span><kbd>Space</kbd> / <kbd>↓</kbd></span> <span>蓄力發射</span></li>
+            <li data-key-hint="nudge"><span><kbd>X</kbd> / <kbd>.</kbd></span> <span>輕推機台</span></li>
+            <li data-key-hint="camera"><span><kbd>V</kbd></span> <span>切換 3D 視角</span></li>
+            <li data-key-hint="pause"><span><kbd>F3</kbd> / <kbd>P</kbd></span> <span>暫停 / 繼續</span></li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 頁尾（FB 粉絲專頁 ICON + Copyright） -->
+    <footer class="site-footer">
+      <div class="footer-social">
+        <a
+          href="https://www.facebook.com/happyliyuchilltiger/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="fb-fanpage-link"
+          aria-label="前往快樂鯉魚秋老虎 Facebook 粉絲專頁"
+        >
+          <i class="fa-brands fa-facebook"></i>
+          <span>快樂鯉魚秋老虎</span>
+          <i class="fa-solid fa-arrow-up-right-from-square fb-ext-icon"></i>
+        </a>
+      </div>
+      <p class="footer-copyright">Copyright © Liyuchiutiger Gongminshen</p>
+    </footer>
+  </div>
+
+  <!-- 操作說明彈窗 -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="helpModalTitle"><i class="fa-solid fa-circle-info"></i> 遊戲說明與計分規則</h3>
+        <button id="btnCloseHelp" class="modal-close" aria-label="關閉視窗">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p><i class="fa-solid fa-bullseye"></i> <strong>滾過通道 (A / B / C)</strong>：全數點亮可提升分數倍率（最高 10X）並補充燃料。</p>
+        <p><i class="fa-solid fa-burst"></i> <strong>立體能量反彈蘑菇</strong>：高速連撞累積大量分數並觸發立體霓虹閃光。</p>
+        <p><i class="fa-solid fa-hurricane"></i> <strong>黑洞蟲洞</strong>：彈珠吸入後會隨機高速彈出，並獲得蟲洞獎勵分數。</p>
+        <p><i class="fa-solid fa-crosshairs"></i> <strong>側邊目標靶</strong>：全數擊倒可觸發 Bonus 獎勵與燃料滿格。</p>
+        <p><i class="fa-solid fa-video"></i> <strong>3D 視角切換</strong>：按 <kbd>V</kbd> 或標題列攝影機鈕，可在「經典立體俯視」與「動態追球視角」間切換。</p>
+        <p><i class="fa-solid fa-triangle-exclamation"></i> <strong>機台輕推 (Nudge)</strong>：關鍵時刻輕推可救球，但短時間內連推 3 次會觸發 TILT 鎖定擋板！</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 網頁左下角可拖曳吉祥物（懸停霓虹彩色發光抖動） -->
+  <div
+    id="mascotWidget"
+    class="mascot-widget"
+    title="拖曳我到任何地方！"
+    aria-label="吉祥物 LiyuChillGuy，可自由拖曳移動"
+  >
+    <img
+      src="image/LiyuChillGuy.svg"
+      alt="LiyuChillGuy 吉祥物"
+      class="mascot-img"
+      draggable="false"
+    />
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="physics.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
